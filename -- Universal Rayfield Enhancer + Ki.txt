@@ -1,0 +1,155 @@
+-- Universal Rayfield Enhancer + Kill Player
+-- Works in any game with scripting allowed
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local lp = Players.LocalPlayer
+
+-- Load Rayfield UI
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+local Window = Rayfield:CreateWindow({
+    Name = "Universal Enhancer + Kill",
+    LoadingTitle = "Universal Script",
+    LoadingSubtitle = "Supports Kill by Username",
+    ShowText = "Rayfield UI",
+    Theme = "Dark",
+    ToggleUIKeybind = "K",
+    ConfigurationSaving = {Enabled = false}
+})
+
+local Tab = Window:CreateTab("⚙️ Features", 4483345998)
+
+-- State flags
+local speedEnabled, jumpEnabled, espEnabled, flying = false, false, false, false
+local flySpeed = 50
+local espBoxes = {}
+local killTargetUsername = ""
+local autoKillEnabled = false
+
+-- SPEED BOOST
+Tab:CreateToggle({
+    Name = "⚡ Speed Boost",
+    CurrentValue = false,
+    Callback = function(state)
+        speedEnabled = state
+        local hum = lp.Character and lp.Character:FindFirstChildWhichIsA("Humanoid")
+        if hum then hum.WalkSpeed = state and 100 or 16 end
+        Rayfield:Notify({Title="Speed", Content=(state and "Enabled" or "Disabled"), Duration=2})
+    end
+})
+
+-- INFINITE JUMP
+Tab:CreateToggle({
+    Name = "🦘 Infinite Jump",
+    CurrentValue = false,
+    Callback = function(state)
+        jumpEnabled = state
+        Rayfield:Notify({Title="Infinite Jump", Content=(state and "Enabled" or "Disabled"), Duration=2})
+    end
+})
+UserInputService.JumpRequest:Connect(function()
+    if jumpEnabled then
+        local hum = lp.Character and lp.Character:FindFirstChildWhichIsA("Humanoid")
+        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end)
+
+-- ESP
+Tab:CreateToggle({
+    Name = "👁️ Player ESP",
+    CurrentValue = false,
+    Callback = function(state)
+        espEnabled = state
+        for _,b in pairs(espBoxes) do b:Destroy() end; espBoxes = {}
+        if espEnabled then
+            for _,p in ipairs(Players:GetPlayers()) do
+                if p ~= lp and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+                    local b = Instance.new("BoxHandleAdornment", game.CoreGui)
+                    b.Adornee = p.Character.HumanoidRootPart
+                    b.AlwaysOnTop = true; b.ZIndex = 10
+                    b.Size = Vector3.new(4,6,1); b.Color3 = Color3.new(1,0,0); b.Transparency = 0.5
+                    table.insert(espBoxes, b)
+                end
+            end
+        end
+    end
+})
+RunService.RenderStepped:Connect(function()
+    if espEnabled then
+        for _,b in ipairs(espBoxes) do
+            if not b.Adornee or not b.Adornee:IsDescendantOf(workspace) then b:Destroy() end
+        end
+    end
+end)
+
+-- FLY
+Tab:CreateToggle({
+    Name = "🛸 Fly Mode",
+    CurrentValue = false,
+    Callback = function(state)
+        flying = state
+        local char = lp.Character
+        if state and char and char:FindFirstChild("HumanoidRootPart") then
+            local bg = Instance.new("BodyGyro", char.HumanoidRootPart)
+            bg.P = 9e4; bg.MaxTorque = Vector3.new(9e9,9e9,9e9); bg.CFrame = char.HumanoidRootPart.CFrame
+            local bv = Instance.new("BodyVelocity", char.HumanoidRootPart)
+            bv.Velocity = Vector3.zero; bv.MaxForce = Vector3.new(9e9,9e9,9e9)
+            RunService:BindToRenderStep("FlyCtrl", Enum.RenderPriority.Input.Value, function()
+                local cam = workspace.CurrentCamera
+                bg.CFrame = cam.CFrame
+                bv.Velocity = cam.CFrame.LookVector * flySpeed
+            end)
+        else
+            RunService:UnbindFromRenderStep("FlyCtrl")
+            if char then
+                char:FindFirstChild("BodyGyro")?.Destroy()
+                char:FindFirstChild("BodyVelocity")?.Destroy()
+            end
+        end
+    end
+})
+Tab:CreateSlider({
+    Name = "Fly Speed",
+    Range = {10,150},
+    Increment = 5,
+    Suffix = " stud/s",
+    CurrentValue = flySpeed,
+    Callback = function(val) flySpeed = val end
+})
+
+-- Auto Kill by Username
+Tab:CreateInput({
+    Name = "Target Username",
+    PlaceholderText = "Enter username to kill",
+    RemoveTextAfterFocusLost = false,
+    Callback = function(txt) killTargetUsername = txt end
+})
+Tab:CreateToggle({
+    Name = "💀 Auto Kill Player",
+    CurrentValue = false,
+    Callback = function(state)
+        autoKillEnabled = state
+        Rayfield:Notify({Title="Auto Kill", Content=(state and "Enabled" or "Disabled"), Duration=2})
+    end
+})
+
+local function simulateAttack()
+    local tool = lp.Character and lp.Character:FindFirstChildOfClass("Tool")
+    if tool then tool:Activate() end
+end
+
+task.spawn(function()
+    while true do
+        task.wait(0.4)
+        if autoKillEnabled and killTargetUsername ~= "" and lp.Character and lp.Character:FindFirstChild("HumanoidRootPart") then
+            local target = Players:FindFirstChild(killTargetUsername)
+            if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+                local hrp = lp.Character.HumanoidRootPart
+                hrp.CFrame = target.Character.HumanoidRootPart.CFrame * CFrame.new(0,0,-3)
+                simulateAttack()
+            end
+        end
+    end
+end)
